@@ -1,21 +1,22 @@
 use std::io;
+use std::process::Command;
 
 use crossterm::{
     event::{self, Event, KeyCode, KeyEventKind},
     execute,
-    terminal::{disable_raw_mode, enable_raw_mode, EnterAlternateScreen, LeaveAlternateScreen},
+    terminal::{EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode},
 };
+use std::pin::pin;
 use std::time::Duration;
 use tokio::time::interval;
-use std::pin::pin;
 
-const SPINNER: &[&str] = &["⠋","⠙","⠹","⠸","⠼","⠴","⠦","⠧","⠇","⠏"];
+const SPINNER: &[&str] = &["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
 use ratatui::{
+    Terminal,
     backend::CrosstermBackend,
     layout::Constraint,
     style::{Modifier, Style},
-    widgets::{Paragraph, Row, Cell, Table, TableState},
-    Terminal,
+    widgets::{Cell, Paragraph, Row, Table, TableState},
 };
 
 mod pirate_bay;
@@ -101,11 +102,9 @@ fn draw(
 
         let bar = chunks[2];
         if let Some(sp) = spinner {
-            let bar_parts = ratatui::layout::Layout::horizontal([
-                Constraint::Min(1),
-                Constraint::Length(2),
-            ])
-            .split(bar);
+            let bar_parts =
+                ratatui::layout::Layout::horizontal([Constraint::Min(1), Constraint::Length(2)])
+                    .split(bar);
             f.render_widget(Paragraph::new(status), bar_parts[0]);
             f.render_widget(Paragraph::new(sp), bar_parts[1]);
         } else {
@@ -123,12 +122,17 @@ async fn run_app(
     let mut table_state = TableState::default();
     let mut mode = Mode::Input;
     let mut status = String::from("type query, enter to search | esc: quit");
-    let mut selected_link: Option<String>;
-    #[allow(unused_assignments)]
-    { selected_link = None; }
 
     loop {
-        draw(terminal, &input, &torrents, &mut table_state, &status, &mode, None)?;
+        draw(
+            terminal,
+            &input,
+            &torrents,
+            &mut table_state,
+            &status,
+            &mode,
+            None,
+        )?;
 
         if let Event::Key(key) = event::read()? {
             if key.kind != KeyEventKind::Press {
@@ -142,7 +146,15 @@ async fn run_app(
                         let mut frame: usize = 0;
                         let mut search_fut = pin!(search_torrents(&input));
                         loop {
-                            draw(terminal, &input, &torrents, &mut table_state, &status, &mode, Some(SPINNER[frame % SPINNER.len()]))?;
+                            draw(
+                                terminal,
+                                &input,
+                                &torrents,
+                                &mut table_state,
+                                &status,
+                                &mode,
+                                Some(SPINNER[frame % SPINNER.len()]),
+                            )?;
                             tokio::select! {
                                 result = &mut search_fut => {
                                     torrents = result;
@@ -174,8 +186,13 @@ async fn run_app(
                     KeyCode::Enter => {
                         if let Some(i) = table_state.selected() {
                             if let Some(t) = torrents.get(i) {
-                                selected_link = Some(t.link.clone());
-                                break;
+                                let link = t.link.clone();
+                                let _ = Command::new("xdg-open")
+                                    .arg(&link)
+                                    .stdout(std::process::Stdio::null())
+                                    .stderr(std::process::Stdio::null())
+                                    .spawn();
+                                status = format!("opened: {}", t.name);
                             }
                         }
                     }
@@ -203,17 +220,6 @@ async fn run_app(
             }
         }
     }
-
-    
-    if let Some(link) = selected_link {
-        
-        let _ = terminal;
-        disable_raw_mode()?;
-        execute!(io::stdout(), LeaveAlternateScreen)?;
-        println!("{}", link);
-        std::process::exit(0);
-    }
-    Ok(())
 }
 
 async fn search_torrents(name: &str) -> Vec<Torrent> {
@@ -239,4 +245,3 @@ async fn search_torrents(name: &str) -> Vec<Torrent> {
 
     torrents
 }
-

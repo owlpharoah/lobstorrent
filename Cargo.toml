@@ -4,6 +4,7 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
+cli-clipboard = "0.4.0"
 crossterm = "0.28"
 littlejohn = "0.6.0"
 ratatui = "0.29"
