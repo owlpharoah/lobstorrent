@@ -1,0 +1,15 @@
+[package]
+name = "torrent-installer"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+crossterm = "0.28"
+littlejohn = "0.6.0"
+ratatui = "0.29"
+reqwest = "0.13.2"
+scraper = "0.25.0"
+tokio = { version = "1.49.0", features = ["full"] }
+
+[patch.crates-io]
+littlejohn = {path = "vendor/littlejohn-0.6.0"}
